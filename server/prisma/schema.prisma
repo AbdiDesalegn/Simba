@@ -1,0 +1,237 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  phone     String?
+  avatar    String?
+  isActive  Boolean  @default(true)
+  isVerified Boolean @default(false)
+  role      String   @default("BUYER")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  sellerProfile Seller?
+  buyerProfile  Buyer?
+  orders        Order[]     @relation("UserOrders")
+  reviews       Review[]
+  addresses     Address[]
+
+  @@map("users")
+}
+
+model Seller {
+  id            String      @id @default(cuid())
+  userId        String      @unique
+  businessName  String
+  businessType  String
+  taxId         String?
+  bankAccount   String?
+  isKycVerified Boolean     @default(false)
+  kycDocuments  String?     // JSON string of document URLs
+  rating        Float       @default(0)
+  totalSales    Int         @default(0)
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  // Relations
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  products  Product[]
+  orders    Order[]
+  payouts   Payout[]
+
+  @@map("sellers")
+}
+
+model Buyer {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  rating    Float    @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders Order[]
+
+  @@map("buyers")
+}
+
+model Product {
+  id          String        @id @default(cuid())
+  sellerId    String
+  name        String
+  description String
+  price       Float
+  category    String
+  subcategory String?
+  images      String        // JSON array of image URLs
+  stock       Int           @default(0)
+  sku         String?       @unique
+  weight      Float?
+  dimensions  String?       // JSON string: {length, width, height}
+  isActive    Boolean       @default(true)
+  isDigital   Boolean       @default(false)
+  tags        String?       // JSON array of tags
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  // Relations
+  seller   Seller    @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+  reviews   Review[]
+
+  @@map("products")
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  buyerId         String
+  sellerId        String
+  orderNumber     String      @unique
+  status          String      @default("PENDING")
+  subtotal        Float
+  tax             Float       @default(0)
+  shipping        Float       @default(0)
+  total           Float
+  shippingAddress String      // JSON string of address
+  billingAddress  String?     // JSON string of address
+  notes           String?
+  trackingNumber  String?
+  estimatedDelivery DateTime?
+  deliveredAt     DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  // Relations
+  buyer     Buyer       @relation(fields: [buyerId], references: [id])
+  seller    Seller      @relation(fields: [sellerId], references: [id])
+  user      User        @relation("UserOrders", fields: [buyerId], references: [id])
+  items     OrderItem[]
+  payments  Payment[]
+  reviews   Review[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  productId String
+  quantity  Int
+  price     Float   // Price at time of purchase
+  createdAt DateTime @default(now())
+
+  // Relations
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  orderId       String
+  amount        Float
+  currency      String        @default("USD")
+  method        String
+  status        String        @default("PENDING")
+  gateway       String
+  gatewayId     String?       // External payment ID
+  gatewayData   String?       // JSON string of gateway response
+  escrowRelease Boolean       @default(false)
+  releasedAt    DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  // Relations
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  orderId   String   @unique
+  productId String
+  userId    String
+  rating    Int      // 1-5 stars
+  comment   String?
+  isVerified Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@map("reviews")
+}
+
+model Address {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String      @default("SHIPPING")
+  firstName String
+  lastName  String
+  company   String?
+  address1  String
+  address2  String?
+  city      String
+  state     String
+  zipCode   String
+  country   String
+  phone     String?
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("addresses")
+}
+
+model Payout {
+  id          String       @id @default(cuid())
+  sellerId    String
+  amount      Float
+  status      String       @default("PENDING")
+  method      String       // bank_transfer, paypal, etc.
+  accountInfo String       // JSON string of account details
+  processedAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  // Relations
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@map("payouts")
+}
+
+// Note: SQLite doesn't support enums, so we use String fields with validation in the application layer
+// Valid values for each field:
+// role: "BUYER", "SELLER", "ADMIN"
+// businessType: "INDIVIDUAL", "BUSINESS", "CORPORATION"
+// status (Order): "PENDING", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"
+// method (Payment): "CREDIT_CARD", "DEBIT_CARD", "PAYPAL", "BANK_TRANSFER", "CASH_ON_DELIVERY", "DIGITAL_WALLET"
+// status (Payment): "PENDING", "PROCESSING", "COMPLETED", "FAILED", "CANCELLED", "REFUNDED"
+// gateway: "STRIPE", "PAYPAL", "LOCAL_GATEWAY"
+// type (Address): "SHIPPING", "BILLING"
+// status (Payout): "PENDING", "PROCESSING", "COMPLETED", "FAILED", "CANCELLED"
